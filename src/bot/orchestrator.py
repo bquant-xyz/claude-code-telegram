@@ -339,6 +339,7 @@ class MessageOrchestrator:
             ("repo", self.agentic_repo),
             ("restart", command.restart_command),
             ("login", command.login_command),
+            ("prompt", self.agentic_prompt),
         ]
         if self.settings.enable_project_threads:
             handlers.append(("sync_threads", command.sync_threads))
@@ -482,6 +483,7 @@ class MessageOrchestrator:
                 BotCommand("repo", "List repos / switch workspace"),
                 BotCommand("restart", "Restart the bot"),
                 BotCommand("login", "Sign Claude in again (remote login)"),
+                BotCommand("prompt", "Send a prompt to Claude (for groups)"),
             ]
             if self.settings.enable_project_threads:
                 commands.append(BotCommand("sync_threads", "Sync project topics"))
@@ -975,12 +977,40 @@ class MessageOrchestrator:
 
         return caption_sent
 
-    async def agentic_text(
+    async def agentic_prompt(
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
+    ) -> None:
+        """/prompt <text>: send <text> to Claude.
+
+        Meant for groups: with Telegram's privacy mode on, a bot only sees
+        commands and replies to its own messages there, not plain text.
+        Accepts /prompt@botname as well; with no text it shows usage.
+        """
+        message = update.message
+        if message is None:
+            return
+        parts = (message.text or "").split(maxsplit=1)
+        text = parts[1].strip() if len(parts) > 1 else ""
+        if not text:
+            await message.reply_text(
+                "Usage: /prompt <your message>\n"
+                "Sends the text to Claude (useful in groups, where the bot "
+                "only sees commands and replies to its own messages)."
+            )
+            return
+        await self.agentic_text(update, context, text_override=text)
+
+    async def agentic_text(
+        self,
+        update: Update,
+        context: ContextTypes.DEFAULT_TYPE,
+        text_override: Optional[str] = None,
     ) -> None:
         """Direct Claude passthrough. Simple progress. No suggestions."""
         user_id = update.effective_user.id
-        message_text = update.message.text
+        message_text = (
+            text_override if text_override is not None else update.message.text
+        )
 
         logger.info(
             "Agentic text message",
@@ -1225,7 +1255,7 @@ class MessageOrchestrator:
         if audit_logger:
             await audit_logger.log_command(
                 user_id=user_id,
-                command="text_message",
+                command="prompt" if text_override is not None else "text_message",
                 args=[message_text[:100]],
                 success=success,
             )
