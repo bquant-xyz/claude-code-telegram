@@ -132,7 +132,9 @@ All datetimes use timezone-aware UTC: `datetime.now(UTC)` (not `datetime.utcnow(
 
 ### Agentic mode
 
-Agentic mode commands: `/start`, `/new`, `/status`, `/verbose`, `/repo`, `/restart`, `/login`. If `ENABLE_PROJECT_THREADS=true`: `/sync_threads`.
+Agentic mode commands: `/start`, `/new`, `/status`, `/verbose`, `/repo`, `/restart`, `/login`, `/prompt`. If `ENABLE_PROJECT_THREADS=true`: `/sync_threads`.
+
+`/prompt <text>` (agentic, `MessageOrchestrator.agentic_prompt`) sends `<text>` to Claude through `agentic_text` (audited as `prompt`). It is for groups: with Telegram's privacy mode on, a bot only receives commands and replies to its own messages there, so plain text and @mentions never arrive. `/prompt@botname <text>` works too; without text it replies with usage.
 
 `/login` (both modes, `src/bot/handlers/command.py` + `src/bot/features/claude_login.py`) relays `claude auth login` through a pseudo-terminal so an allowed user can re-authenticate the Claude CLI remotely: `/login` sends the sign-in URL, `/login <code>` submits the code (the message is deleted; the code is never logged, audited or pattern-checked), `/login cancel` aborts. Private chats only; pending logins expire after 10 minutes.
 

@@ -82,8 +82,8 @@ def deps():
     }
 
 
-def test_agentic_registers_7_commands(agentic_settings, deps):
-    """Agentic mode registers start, new, status, verbose, repo, restart, login."""
+def test_agentic_registers_8_commands(agentic_settings, deps):
+    """Agentic mode registers start, new, status, verbose, repo, restart, login, prompt."""
     orchestrator = MessageOrchestrator(agentic_settings, deps)
     app = MagicMock()
     app.add_handler = MagicMock()
@@ -100,13 +100,14 @@ def test_agentic_registers_7_commands(agentic_settings, deps):
     ]
     commands = [h[0][0].commands for h in cmd_handlers]
 
-    assert len(cmd_handlers) == 7
+    assert len(cmd_handlers) == 8
     assert frozenset({"start"}) in commands
     assert frozenset({"new"}) in commands
     assert frozenset({"status"}) in commands
     assert frozenset({"verbose"}) in commands
     assert frozenset({"repo"}) in commands
     assert frozenset({"restart"}) in commands
+    assert frozenset({"prompt"}) in commands
 
 
 def test_classic_registers_15_commands(classic_settings, deps):
@@ -160,7 +161,7 @@ async def test_agentic_bot_commands(agentic_settings, deps):
     orchestrator = MessageOrchestrator(agentic_settings, deps)
     commands = await orchestrator.get_bot_commands()
 
-    assert len(commands) == 7
+    assert len(commands) == 8
     cmd_names = [c.command for c in commands]
     assert cmd_names == [
         "start",
@@ -170,6 +171,7 @@ async def test_agentic_bot_commands(agentic_settings, deps):
         "repo",
         "restart",
         "login",
+        "prompt",
     ]
 
 
@@ -1246,3 +1248,56 @@ async def test_agentic_document_binary_not_saved_by_default(agentic_settings, de
 
     tg_file.download_to_drive.assert_not_called()
     assert "Unsupported file format" in progress.edit_text.call_args.args[0]
+
+
+async def test_prompt_command_forwards_text_to_claude(agentic_settings, deps):
+    """/prompt <text> sends only <text> (also for /prompt@botname) to Claude."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    orchestrator = MessageOrchestrator(agentic_settings, deps)
+    for raw in ["/prompt  hello group ", "/prompt@my_bot hello group"]:
+        update = MagicMock()
+        update.message.text = raw
+        context = MagicMock()
+        with patch.object(
+            orchestrator, "agentic_text", new_callable=AsyncMock
+        ) as mock_claude:
+            await orchestrator.agentic_prompt(update, context)
+            mock_claude.assert_called_once_with(
+                update, context, text_override="hello group"
+            )
+
+
+async def test_prompt_command_without_text_shows_usage(agentic_settings, deps):
+    """/prompt with no text replies with usage and does not call Claude."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    orchestrator = MessageOrchestrator(agentic_settings, deps)
+    update = MagicMock()
+    update.message.text = "/prompt"
+    update.message.reply_text = AsyncMock()
+    context = MagicMock()
+    with patch.object(
+        orchestrator, "agentic_text", new_callable=AsyncMock
+    ) as mock_claude:
+        await orchestrator.agentic_prompt(update, context)
+        mock_claude.assert_not_called()
+    update.message.reply_text.assert_called_once()
+
+
+async def test_prompt_is_known_command_not_double_forwarded(agentic_settings, deps):
+    """/prompt is registered, so the unknown-command passthrough skips it."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    orchestrator = MessageOrchestrator(agentic_settings, deps)
+    app = MagicMock()
+    app.add_handler = MagicMock()
+    orchestrator.register_handlers(app)
+    update = MagicMock()
+    update.effective_message.text = "/prompt hi"
+    context = MagicMock()
+    with patch.object(
+        orchestrator, "agentic_text", new_callable=AsyncMock
+    ) as mock_claude:
+        await orchestrator._handle_unknown_command(update, context)
+        mock_claude.assert_not_called()
